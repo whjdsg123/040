@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>商品搜索 - 电商比价系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <span class="fw-bold">比价系统</span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">首页</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/search">商品搜索</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/compare">价格对比</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/watchlist">关注列表</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">搜索商品</h5>
+                        <form id="searchForm">
+                            <div class="row g-3">
+                                <div class="col-md-8">
+                                    <input type="text" id="keyword" class="form-control" 
+                                           placeholder="输入商品关键词" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <select id="pageLimit" class="form-select">
+                                        <option value="1">1页</option>
+                                        <option value="2" selected>2页</option>
+                                        <option value="3">3页</option>
+                                        <option value="5">5页</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        开始搜索
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="row mt-3">
+                                <div class="col-12">
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="checkbox" id="platformJd" value="jd" checked>
+                                        <label class="form-check-label" for="platformJd">京东</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="checkbox" id="platformTmall" value="tmall" checked>
+                                        <label class="form-check-label" for="platformTmall">天猫</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="taskStatusSection" class="row mb-4" style="display: none;">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">任务状态</h6>
+                        <div id="taskStatus" class="alert alert-info">
+                            <div class="d-flex align-items-center">
+                                <div class="spinner-border spinner-border-sm me-3" role="status"></div>
+                                <span id="statusMessage">正在初始化爬虫任务...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="resultsSection" class="row" style="display: none;">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h5>搜索结果 <span id="resultCount" class="badge bg-secondary">0</span></h5>
+                    <div class="d-flex gap-2">
+                        <select id="filterPlatform" class="form-select form-select-sm">
+                            <option value="">全部平台</option>
+                            <option value="jd">京东</option>
+                            <option value="tmall">天猫</option>
+                        </select>
+                        <select id="sortBy" class="form-select form-select-sm">
+                            <option value="created_at">按时间排序</option>
+                            <option value="price">按价格排序</option>
+                            <option value="sales">按销量排序</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="productsList" class="row g-4">
+                </div>
+
+                <div id="pagination" class="d-flex justify-content-center mt-4">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="bg-dark text-white py-4 mt-5">
+        <div class="container text-center">
+            <p class="mb-0">© 2024 电商商品比价系统. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/search.js"></script>
+</body>
+</html>
