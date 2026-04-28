@@ -56,7 +56,7 @@ function renderWatchlist(items) {
                 priceStatus = '✓ 已达到目标价';
                 priceStatusClass = 'text-success';
             } else {
-                const diff = ((currentPrice - targetPrice) / targetPrice * 100;
+                const diff = ((currentPrice - targetPrice) / targetPrice) * 100;
                 priceStatus = `高于目标价 ${diff.toFixed(1)}%`;
                 priceStatusClass = 'text-danger';
             }
@@ -206,7 +206,7 @@ function renderPriceHistoryChart(history) {
                 tooltip: {
                     callbacks: {
                         label: function(context) {
-                            return `¥${context.parsed.y.toFixed(2)};
+                            return `¥${context.parsed.y.toFixed(2)}`;
                         }
                     }
                 }

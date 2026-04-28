@@ -5,7 +5,16 @@ import threading
 from datetime import datetime
 from typing import List, Dict, Optional
 import pymongo
+from bson import ObjectId
+import sys
+import os
+from pathlib import Path
+
+project_root = Path(__file__).resolve().parent
+sys.path.insert(0, str(project_root))
+
 from config import Config
+from utils.notifier import NotificationManager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -19,12 +28,14 @@ class PriceScheduler:
         self.mongo_db = None
         self._running = False
         self._thread = None
+        self.notification_manager = None
 
     def connect_db(self):
         try:
             mongo_settings = Config.MONGODB_SETTINGS
             self.mongo_client = pymongo.MongoClient(mongo_settings.get('host'))
             self.mongo_db = self.mongo_client[mongo_settings.get('db')]
+            self.notification_manager = NotificationManager(self.mongo_db)
             logger.info('Connected to MongoDB for scheduler')
         except Exception as e:
             logger.error(f'Failed to connect to MongoDB: {str(e)}')
@@ -35,8 +46,24 @@ class PriceScheduler:
             return []
         
         try:
-            watched_cursor = self.mongo_db['watched_products'].find()
-            watched = list(watched_cursor)
+            pipeline = [
+                {
+                    '$lookup': {
+                        'from': 'users',
+                        'localField': 'user_id',
+                        'foreignField': '_id',
+                        'as': 'user_info'
+                    }
+                },
+                {
+                    '$unwind': {
+                        'path': '$user_info',
+                        'preserveNullAndEmptyArrays': False
+                    }
+                }
+            ]
+            
+            watched = list(self.mongo_db['watched_products'].aggregate(pipeline))
             
             product_ids = [w.get('product_id') for w in watched if w.get('product_id')]
             
@@ -46,17 +73,14 @@ class PriceScheduler:
             products_cursor = self.mongo_db['products'].find({
                 'product_id': {'$in': product_ids}
             })
-            
             products_dict = {p.get('product_id'): p for p in products_cursor}
             
             result = []
             for item in watched:
                 product = products_dict.get(item.get('product_id'))
                 if product:
-                    result.append({
-                        'watch_item': item,
-                        'product': product
-                    })
+                    item['product'] = product
+                    result.append(item)
             
             return result
         except Exception as e:
@@ -95,18 +119,24 @@ class PriceScheduler:
         except Exception as e:
             logger.error(f'Error updating price history: {str(e)}')
 
-    def check_price_alerts(self, watch_item: Dict, current_price: float) -> Optional[Dict]:
+    def check_price_alerts(self, watch_item: Dict, product: Dict) -> Optional[Dict]:
         target_price = watch_item.get('target_price')
+        current_price = product.get('price')
         
-        if target_price and current_price:
-            if current_price <= target_price:
-                return {
-                    'type': 'target_reached',
-                    'product_id': watch_item.get('product_id'),
-                    'current_price': current_price,
-                    'target_price': target_price,
-                    'message': f'价格已达到目标价 ¥{target_price}'
-                }
+        if not target_price or not current_price:
+            return None
+        
+        if current_price <= target_price:
+            return {
+                'type': 'target_reached',
+                'product_id': product.get('product_id'),
+                'title': product.get('title'),
+                'current_price': current_price,
+                'target_price': target_price,
+                'product_url': product.get('product_url'),
+                'platform': product.get('platform'),
+                'shop': product.get('shop')
+            }
         
         return None
 
@@ -129,34 +159,64 @@ class PriceScheduler:
         logger.info(f'Found {len(watched_products)} watched products to refresh')
         
         for item in watched_products:
-            watch_item = item.get('watch_item', {})
-            product = item.get('product', {})
-            
-            product_id = product.get('product_id')
-            current_price = product.get('price')
-            
-            if not product_id:
-                continue
-            
-            if current_price is not None:
-                self.update_price_history(product_id, current_price)
+            try:
+                product = item.get('product', {})
+                user_info = item.get('user_info', {})
                 
-                alert = self.check_price_alerts(watch_item, current_price)
-                if alert:
-                    logger.info(f'Price alert: {alert["message"]}')
+                product_id = product.get('product_id')
+                current_price = product.get('price')
+                user_id = item.get('user_id')
+                user_email = user_info.get('email')
+                
+                if not product_id:
+                    continue
+                
+                if current_price is not None:
+                    self.update_price_history(product_id, current_price)
                     
-                    try:
-                        self.mongo_db['price_alerts'].insert_one({
-                            **alert,
-                            'created_at': datetime.now(),
-                            'read': False
-                        })
-                    except Exception as e:
-                        logger.error(f'Error creating price alert: {str(e)}')
-            
-            time.sleep(1)
+                    alert = self.check_price_alerts(item, product)
+                    if alert:
+                        logger.info(f'Price alert triggered for product: {alert.get("title")}')
+                        
+                        if self.notification_manager:
+                            results = self.notification_manager.notify_price_alert(
+                                user_id=str(user_id) if isinstance(user_id, ObjectId) else user_id,
+                                user_email=user_email,
+                                product_data=alert
+                            )
+                            logger.info(f'Notification results: {results}')
+                
+                time.sleep(0.5)
+                
+            except Exception as e:
+                logger.error(f'Error processing watched product: {str(e)}')
+                continue
         
         logger.info('Scheduled price refresh completed')
+
+    def get_db_proxies(self) -> List[str]:
+        if not self.mongo_db:
+            return []
+        
+        try:
+            cursor = self.mongo_db['proxies'].find({
+                'status': 'active',
+                '$or': [
+                    {'fail_count': {'$lt': 5}},
+                    {'fail_count': {'$exists': False}}
+                ]
+            })
+            
+            proxies = []
+            for proxy in cursor:
+                proxy_url = proxy.get('proxy_url')
+                if proxy_url:
+                    proxies.append(proxy_url)
+            
+            return proxies
+        except Exception as e:
+            logger.error(f'Error getting proxies from DB: {str(e)}')
+            return []
 
     def run(self):
         self._running = True
@@ -198,8 +258,29 @@ class PriceScheduler:
         self._running = False
         if self._thread:
             self._thread.join(timeout=10)
+        if self.notification_manager:
+            self.notification_manager.cleanup()
         logger.info('Scheduler stopped')
 
+
+_scheduler_instance = None
+
+def get_scheduler():
+    global _scheduler_instance
+    if _scheduler_instance is None:
+        _scheduler_instance = PriceScheduler()
+    return _scheduler_instance
+
+def start_scheduler():
+    scheduler = get_scheduler()
+    scheduler.start()
+    return scheduler
+
+def stop_scheduler():
+    global _scheduler_instance
+    if _scheduler_instance:
+        _scheduler_instance.stop()
+        _scheduler_instance = None
 
 def run_scheduler():
     scheduler = PriceScheduler()
